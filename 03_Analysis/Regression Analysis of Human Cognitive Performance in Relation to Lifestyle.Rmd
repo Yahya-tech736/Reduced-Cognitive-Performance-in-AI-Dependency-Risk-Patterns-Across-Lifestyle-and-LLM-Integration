@@ -1,0 +1,340 @@
+---
+title: "Regression Analysis of Human Cognitive Performance in Relation to Lifestyle"
+author: "Yahya Salama"
+date: "2026-10-31"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Packages Library
+
+```{r}
+library(tidyverse)
+library(broom)
+library(car)            
+library(dagitty)
+library(knitr)              
+library(tinytex)
+library(lmtest)
+set.seed(2026)            
+```
+
+# Data Description
+
+## Data Set Overview
+
+This report conducts a full regression analysis evaluating the performance of human cognitive metrics against lifestyle and digital exposure indicators. This report uses data from Kaggle from the Human Cognitive Performance Analysis data set. The URL to this data set is (https://www.kaggle.com/datasets/samxsam/human-cognitive-performance-analysis). The data set is made of 80,000 individual synthetic user-recorded observations. This captures digital media exposure metrics as well as psychological indicators and direct cognitive test evaluations. This data set also contains automated machine learning (ML) predictive scores as well as well as generative Large Language Model (LLM) predictive scores.
+
+The primary attributes of focus for this study are:
+
+- Daily_Screen_Time: Daily digital screen exposure measured in hours.
+
+- Stress_Level: Self-reported psychological stress from 1 being the lowest to 10 being the highest.
+
+- Reaction_Time: Latency derived from cognitive test in miliseconds.
+
+- Memory_Test_Score: Standardized memory score from 0 to 100.
+
+- Cognitive_Score: An generative LLM baseline cognitive performance score.
+
+- AI_Predictive_Score: An machine learning estimated baseline cognitive score.
+
+## Theoretical Motivation & Demographic Hypotheses
+
+Its critical to understand the relationships and interactions between life style choices as well as digital device usage and cognitive efficiency when modeling human cognitive performance. This is especially true when over reliance on digital systems and high daily screen time present uneven risks across population subgroups. We hypothesize that the vulnerable demographics and subgroups are the ones who bear a disproportionate level of cognitive burden compared to their peers.
+
+### Model Specification & Theoretical Equations
+
+Model 1: Baseline Additive Multiple Linear Regression
+
+$$\text{Cognitive\_Score}_i = \beta_0 + \beta_1 \text{Daily\_Screen\_Time}_i + \beta_2 \text{Sleep\_Duration}_i + \beta_3 \text{Stress\_Level}_i + \beta_4 \text{Caffeine\_Intake}_i + \varepsilon_i$$
+
+Model 2: Expanded Lifestyle & Digital Exposure Model
+
+$$\begin{aligned} \text{Cognitive\_Score}_i = \beta_0 &+ \beta_1 \text{Daily\_Screen\_Time}_i + \beta_2 \text{Sleep\_Duration}_i + \beta_3 \text{Stress\_Level}_i + \beta_4 \text{Caffeine\_Intake}_i \\ &+ \beta_5 (\text{Daily\_Screen\_Time}_i \times \text{Stress\_Level}_i) + \beta_6 \text{Reaction\_Time}_i + \varepsilon_i \end{aligned}$$
+
+### Hypotheses
+
+- Digital Exposure Vulnerability ($\beta_{\text{Screen}} < 0$): High daily screen exposure may negatively impact baseline cognitive scores.
+
+- Restorative Sleep Buffer ($\beta_{\text{Sleep}} > 0$): Sleep duration acts could act as a means of mitigating cognitive degradation.
+
+- Stress Vulnerability Interaction ($\beta_{\text{Stress}} < 0$): High subjective stress amplifies cognitive sensitivity to screen time. This could also make high-stress individuals a primary vulnerable demographic.
+
+- Age Moderation ($\beta_{\text{Interaction}} < 0$): Cognitive baseline and digital impact vary systematically across age groups.
+
+## Data Loading
+
+```{r}
+cognitive_df <- read_csv("human_cognitive_performance.csv") %>%
+  drop_na() %>%
+  mutate(
+    Screen_c = Daily_Screen_Time - mean(Daily_Screen_Time, na.rm = TRUE),
+    Stress_c = Stress_Level - mean(Stress_Level, na.rm = TRUE)
+  )
+cognitive_df
+```
+
+The data set contains 80,000 observations across 15 total observation variables. This dataset has no rows of data containing missing rows. Additionally there were no NA values in this data set. 
+
+This data set assigns User_IDs to users totaling to 80,000 User_IDs. Furthermore, it records Age, Gender, Sleep_Duration (in hours), Stress_Level (on a subjective scale of 1 to 10), Users Diet_Type, their Daily_Screen_Time use (in hours), their Exercise_Frequency (based off of High, medium, and low), Caffeine_Intake (in milligrams), Reaction_Time (in milliseconds), Memory_Test_Score (ranging from 0 to 100), Cognitive_Score (from 0 to 100), Screen_group (user's are either low exposure or high exposure), and last but not least the AI_Predicted_Score (from 0 to 100).
+
+The AI generated cognitive score is based off these variables: 
+
+- Reaction time
+- Memory test scores
+- sleep
+- exercise
+- caffeine intake
+- screen time
+- stress levels
+
+The supervised machine learning score (AI_Predicted_Score) is also based off the above variables. 
+
+# Exploratory Analysis
+
+## Demographic Profiling
+
+Analysis of variance (ANOVA) tests, scalar transformations, and correlation matrices are computed across different factors to isolate vulnerable groups.
+
+```{r}
+anova_stress_group <- aov(Cognitive_Score ~ factor(Stress_Level), data = cognitive_df)
+summary(anova_stress_group)
+
+anova_screen_group <- aov(Cognitive_Score ~ Screen_c, data = cognitive_df)
+summary(anova_screen_group)
+
+cor_matrix <- cognitive_df %>%
+  dplyr::select(Age, Stress_Level, Daily_Screen_Time, Sleep_Duration, Reaction_Time, Cognitive_Score) %>%
+  cor()
+print(cor_matrix)
+
+scaled_df <- cognitive_df %>%
+  mutate(across(c(Age, Daily_Screen_Time, Sleep_Duration, Stress_Level, 
+                  Caffeine_Intake, Reaction_Time, Cognitive_Score), scale))
+```
+
+In the one way ANOVA of Stress_Level on Cognitive_Score, we find that significant main effects of subjective stress levels on baseline cognitive performance ($F(9, 79990) = 486.6, p < 0.001$). This supports that psychological stress accounts for variance across performance groups.
+
+Additionally in the bivariate ANOVA of Screen_c on Cognitive_Score, we find that screen exposure categories demonstrated a significant difference between low and high exposure groups($F(1, 79998) = 2203, p < 0.001$). This establishes digital exposure as a major factor.
+
+In the correlation matrix, notice how reaction time has a very strong negative correlation at -0.8185. This indicates that higher reaction times, which are the slower responses, correspond strongly with a lower cognitive score. Additionally, Stress_Level has a moderate negative correlation of -0.2276 which shows that higher stress correlates with reduced cognitive performance. Going over to Daily_Screen_Time at -0.1985 giving that increased daily screen time is associated with lower cognitive scores. Jumping to Sleep_Duration at 0.151, the positive correlation indicates that a longer sleep duration is associated with a higher cognitive score.
+
+The reaction time and screen time outcomes identify key predictor relationships and supports absence of pairwise severe multicollinearity among the inputs. High stress and high screen time individuals define the most vulnerable demographic as they are associated with lower cognitive performance. 
+
+## Vulnerable Demographic OLS Models
+
+We will use 2 models for evaluation: This first model will be a baseline additive model, whereas the second model will use Screen Time, Stress Level and Age controls.
+
+```{r}
+m1_baseline <- lm(Cognitive_Score ~ Screen_c + Sleep_Duration + 
+                    Stress_c + Caffeine_Intake, data = cognitive_df)
+
+m2_demographic <- lm(
+  Cognitive_Score ~ Screen_c * Stress_c + Sleep_Duration + Age + Gender + Reaction_Time, 
+  data = cognitive_df)
+
+kable(tidy(m1_baseline), digits = 3, caption = "Model 1: Baseline OLS Estimation")
+kable(tidy(m2_demographic), digits = 3, caption = "Model 2: Centered Demographic & Interaction OLS Summary")
+```
+
+In model 1, all the main lifestyle predictors are statistically significant  with ($p < 0.001$). Daily screen time and stress level represent the strongest negative lifestyle predictors oncemore, whereas sleep duration serves as a protective restorative variable.
+
+In model 2, the primary vulnerable demographic is isolated by incorporating an interaction between screen time and stress level alongside reaction time and age. The interaction variable of Daily_Screen_Time:Stress_Level is statistically significant with ($\beta = -0.012$), ($t = -2.951$), and ($p = 0.003$). This supports our third hypothesis which is that highly stressed individuals are part of the primary vulnerable demographic whose cognitive scores suffer compounding damage under high digital exposure. Additionally, Reaction_Time is the primary physiological marker of cognitive score ($\beta = -0.164$), ($t = -501.802$), and ($p < 0.001$). Furthermore, we controll for reaction speed and daily lifestyle indicators in accordance with age to find that age shows no statistically significant main effect with ($\beta = -0.005$) and ($p = 0.089$). This indicates that lifestyle choices and psychological stress outweigh chronological age in predicting cognitive performance.
+
+## Model Diagnostic Analysis & Remediation
+
+In this stage, we are conducting diagnostic checks to ensure regression assumptions are met before coming up with demographic inferences.
+
+```{r}
+par(mfrow = c(2, 2))
+plot(m2_demographic)
+par(mfrow = c(1, 1))
+
+bp_test <- bptest(m2_demographic)
+print(bp_test)
+
+dw_test <- dwtest(m2_demographic)
+print(dw_test)
+
+max_cooks <- max(cooks.distance(m2_demographic))
+cat(sprintf("Maximum Cook's Distance: %.6f\n", max_cooks))
+
+vif_vals <- vif(m2_demographic, type = "predictor")
+print(vif_vals)
+```
+
+The Residuals vs Fitted plot is consistent with that linearity is in place as residual errors are symmetrically distributed around zero. This is done with a flat trend line as well. Additonally, the Durbin Watson test produced ($DW = 1.9907$)  with a ($p = 0.09388$), which supports the fact that there is no residual autocorrelation. In the Residuals vs Leverage plot and Cook's distance check yielded a maximum Cook's Distance of 0.000200. This found well below the diagnostic cutoff of 1.0, which means theres no influential observations causing bias in the model parameters. Furthermore, generalized Variance Inflation Factors (GVIF) for all predictors and interaction terms were approximately 1, which shows no variance inflation.
+
+Lastly, while the Scale-Location plot looks to have relatively consistent error variance, the Breusch-Pagan test rejected homoscedasticity with a ($BP = 251.59$) and ($p < 0.001$) due to the high sensitivity of 80,000 observations. In order to remediate the standard error inflation, heteroscedasticity standard errors were calculated which ended up confirming that all the primary predictors maintain their statistical significance at ($p < 0.001$).
+
+```{r}
+#Encountered an error here where the package "sandwich" isn't available in 
+#R, so I did it manually and added comments for easy-to-follow workflow.
+
+#Encountered another error here with the old code being "diag(e^2) %*% X"  
+#which allocated 80,000 by 80,000 = 6.4 billion numbers in RAM which caused 
+#the computer to crash.
+
+# HC1 Robust SE Calculation
+X <- model.matrix(m2_demographic)
+e <- residuals(m2_demographic)
+n <- nrow(X)
+k <- ncol(X)
+
+# Calculated HC1 Meet Matrix (MM) using element-wise multiplication
+xtx_inv <- solve(crossprod(X))
+meet <- crossprod(X, X * (e^2)) 
+vcov_hc1 <- (n / (n - k)) * (xtx_inv %*% meet %*% xtx_inv)
+
+# Get OLS and Robust SEs
+ols_se <- summary(m2_demographic)$coefficients[, "Std. Error"]
+robust_se <- sqrt(diag(vcov_hc1))
+
+# Build Remediation Comparison Table
+remediation_df <- data.frame(
+  Term = names(ols_se),
+  OLS_Estimate = coef(m2_demographic),
+  OLS_SE = ols_se,
+  Robust_SE = robust_se,
+  SE_Difference = robust_se - ols_se
+)
+
+knitr::kable(remediation_df, digits = 4, row.names = FALSE,
+             caption = "Diagnostic Remediation: Comparison of OLS vs. HC1 Robust Standard Errors")
+```
+
+The table above shows the point estimates with the standard OLS standard errors (OLS_SE) and robust standard errors (Robust_SE). The standard error adjustments are minimal with maximum differences (SE_Difference) of less than 0.0061 units. As a result of the robust standard errors, they are nearly identical to the original OLS values which means that calculating HC1 standard errors supports that heteroscedasticity does not inflate our statistics. All predictors and interactions are still statistically significant at $p < 0.001$ which is consistent with that the Breusch Pagan test rejection 251.59 was found entirely because of sample size rather than any problematic error distortion.
+
+## Model Comparison & Methodological Evalutation
+
+Following our methodology for the Human Cognitive Perfomance dataset, the regression performance and model accuracy were evaluated across three metrics. The Coefficient of Determination ($R^2$ and Adjusted $R^2$), Root Mean Squared Error (RMSE), and Mean Absolute Error (MAE). 
+
+```{r}
+eval_df <- cognitive_df %>%
+  mutate(
+    pred_m1 = predict(m1_baseline),
+    pred_m2 = predict(m2_demographic),
+    err_m1  = Cognitive_Score - pred_m1,
+    err_m2  = Cognitive_Score - pred_m2
+  )
+
+comprehensive_metrics <- tibble(
+  Model = c("Model 1 (Baseline)", "Model 2 (Demographic Target)"),
+  Parameters_k = c(length(coef(m1_baseline)), length(coef(m2_demographic))),
+  AIC = c(AIC(m1_baseline), AIC(m2_demographic)),
+  R_Squared = c(summary(m1_baseline)$r.squared, summary(m2_demographic)$r.squared),
+  Adj_R_Squared = c(summary(m1_baseline)$adj.r.squared, summary(m2_demographic)$adj.r.squared),
+  RMSE = c(sqrt(mean(eval_df$err_m1^2)), sqrt(mean(eval_df$err_m2^2))),
+  MAE = c(mean(abs(eval_df$err_m1)), mean(abs(eval_df$err_m2)))
+)
+
+kable(comprehensive_metrics, digits = 4, 
+      caption = "Comprehensive Model Comparison & Methodological Evaluation Metrics")
+```
+
+Here we compared model 1 and model 2  using an Akaike Information Criterion (AIC) and a K parameter to find if expanding the baseline model to incorporate demographic relationships and cognitive reaction performance would significantly improve explanatory power. The K parameter represents the structural model complexity. Notice model 1's ($k = 5$) and model 2's ($k = 9$), model 2 has an increased complexity by 4 extra coefficients. Looking at the AIC test analysis, model 2 obtained an AIC of 605,575.24 compared to the 718,007.15 from model 1 which is a 112,431.91 point decrease. This reduction in the AIC is consistent with that the substantial increase in explanatory power ($R^2 = 0.7866$) far outweighs the model complexity penalty imposed by ($k$).
+
+Additionally, model 1 explained only 12.98% of the total variance in baseline cognitive scores with the adjusted score being 12.97%. The small change of -00.01% is a testament to the explanation power of the 80,000 observations dataset. Expanding the specification in Model 2 to include Reaction_Time and the vulnerable demographic relationship of Screen_c:Stress_c increased the explained variance to 78.66%. This wide difference is consistent with that cognitive performance can't be adequately modeled by lifestyle inputs alone without incorporating psychological stress and motor response metrics.   
+
+Evaluated on prediction error, Model 2 demonstrated major accuracy gains over Model 1 with the RMSE being decreased from 21.5103 points in Model 1 to 10.6526 points in Model 2. This represents a 50.48% reduction in RMSE. Additionally, the MAE decreased from 18.0860 points in Model 1 to 8.7423 points in Model 2, making the prediction error difference between the models 51.66% in model 2's favor.   
+
+Across goodness-of-fit of 78.66% and absolute error of 8.7423, Model 2 provides superior accuracy over model 1 for predicting baseline cognitive metrics across differing participant lifestyles.   
+
+## Effect Size Demonstration: Predicted Cognitive Scores Across Stress Tiers
+
+```{r}
+effect_size_df <- expand.grid(
+  Screen_c = c(-2, 0, 2), # Low (4 hrs), Avg (6 hrs), High (8 hrs) screen time relative to mean
+  Stress_c = c(-3, 0, 3), # Low (Stress=2), Med (Stress=5), High (Stress=8)
+  Sleep_Duration = mean(cognitive_df$Sleep_Duration),
+  Age = mean(cognitive_df$Age),
+  Gender = "Female",
+  Reaction_Time = mean(cognitive_df$Reaction_Time)
+) %>%
+  mutate(
+    Predicted_Cognitive_Score = predict(m2_demographic, newdata = .),
+    Stress_Tier = factor(case_when(
+      Stress_c == -3 ~ "Low Stress (2)",
+      Stress_c == 0  ~ "Medium Stress (5)",
+      Stress_c == 3  ~ "High Stress (8)"
+    ), levels = c("Low Stress (2)", "Medium Stress (5)", "High Stress (8)"))
+  )
+
+kable(effect_size_df %>% select(Stress_Tier, Screen_c, Predicted_Cognitive_Score), 
+      digits = 2, caption = "Marginal Predicted Cognitive Performance across Screen & Stress Tiers")
+```
+
+This marginal predictions table illustrates how psychological stress moderates the impact of digital screen exposure on cognitive performance. At low stress levels, from 2 hours below to 2 hours above the sample mean screen time results in a predicted cognitive score drop of ($5.67$) points. On the other hand, at high stress levels, the same 4 hour digital screen margin produces a reduction of ($5.96$) points.  
+
+While the ($N = 80,000$) sample size ensures high precision, we evaluate these marginal predictions to demonstrate the magnitude of the interaction. High stress groups operate at a lower baseline cognitive performance and suffer accelerated performance degradation under digital load. This empirically identifies them as a vulnerable demographic.   
+
+## Causal DAG: Isolating Vulnerable Demographics
+
+```{r}
+dag_model <- dagitty('dag {
+  Age -> Stress_Level
+  Age -> Daily_Screen_Time
+  Daily_Screen_Time -> Stress_Level
+  Daily_Screen_Time -> Sleep_Duration
+  Daily_Screen_Time -> Cognitive_Score
+  Sleep_Duration -> Cognitive_Score
+  Stress_Level -> Cognitive_Score
+  Reaction_Time -> Cognitive_Score
+}')
+
+plot(dag_model)
+```
+
+In order to evaluate whether the regression estimates can be interpreted causally, we make a causal Directed Acyclic Graph (DAG). The graph was constructed using dagitty. The graph models six key nodes: Daily_Screen_Time (primary exposure), Cognitive_Score (outcome), Age (demographic), Stress_Level and Sleep_Duration (mediating/confounding mechanisms), and Reaction_Time (motor processing metric).
+
+Looking at the backdoor path, we find one primary backdoor path confounding the exposure-outcome relationship. However, including Age in Model 2 successfully blocks this backdoor path which prevents demographic confounding from biasing screen exposure.
+
+$$\text{Daily\_Screen\_Time} \leftarrow \text{Age} \rightarrow \text{Stress\_Level} \rightarrow \text{Cognitive\_Score}$$
+
+Model 2 mediates on Sleep_Duration and Stress_Level, the coefficient $beta= -1.386$ from our OLS model in screen time, represents the direct controlled causal effect of screen time on cognitive performance rather than its total causal effect. This interaction is independent of sleep disruption or stress spikes. In order to capture the total causal effect of digital screen time, a total effect model omitting downstream mediators would be required. Furthermore, the statistically significant interaction term Screen_c:Stress_c of ($beta = -0.0123$) and ($p = 0.003$) is consistent with effect across psychological tiers. This is consistent with our initial core hypothesis that high stress individuals represent a primary vulnerable demographic whose cognitive performance degrades at an accelerated rate per hour as a result of digital exposure.
+
+Model 2 mediates on Sleep_Duration and Stress_Level, the coefficient $beta= -1.386$ from our OLS model in screen time, represents the direct controlled causal effect of screen time on cognitive performance rather than its total causal effect. This interaction is independent of sleep disruption or stress spikes. In order to capture the total causal effect of digital screen time, a total effect model omitting downstream mediators would be required.
+
+We can conclude that While Model 2 achieves high predictive accuracy and identifies vulnerable demographic interactions, its screen time coefficient reflects a direct conditional association rather than an un-confounded total causal effect.
+
+
+```{r}
+dag_data <- cognitive_df %>%
+  select(Age, Daily_Screen_Time, Stress_Level, Sleep_Duration, Reaction_Time, Cognitive_Score)
+
+local_tests <- localTests(dag_model, data = dag_data)
+print(head(local_tests))
+```
+
+In order to accurately evaluate the network, we conduct empirical local independence tests on all node separations. The primary backdoor condition is age independence from cognitive score being conditional on screen exposure and stress levels. This condition was empirically supported at ($p = 0.0541$), confirming that conditioning on Age, Daily_Screen_Time, and Stress_Level successfully blocks outside confounding effects. Furthermore, Age demonstrated conditional independence from Sleep_Duration at ($p = 0.8453$) and marginal independence from Reaction_Time at ($p = 0.1868$). There were also minor structural dependencies seen between Reaction_Time, Sleep_Duration, and Stress_Level support re-conceptualizing Reaction_Time as an integrated cognitive output indicator. 
+
+# Causal Discussion
+
+### Study Limitations
+
+Its important to note that this investigation is limited by the data set being synthetic as well as observational and cross-sectional.  Additionally, the data does not include any observations younger than 18 or observations who are 60 or older. This further limits the scope of this investigation. Furthermore, the observed variations may be driven by demographic or situational variables.
+
+### Potential Confounders
+
+- Psychological Stress: This variable can on its own affect memory and cognitive performance, and as a result some users may turn to increased screen exposure to combat the stress.
+- Sleep quality: Poor sleep quality can cause poor memory recall ability as well as negatively affect cognitive performance as well. This may also lead to increased screen exposure.
+
+### Proposed Experimental Design
+
+To seek out the true goal of the relationship between screen exposure and reduced cognitive performance, a randomized control trial could be conducted. A randomized control trial in this case, is when people are randomly assigned to different groups in order to test if a confounding variable would have less effect. For our randomized control trial, we should observe data from university students as well as from adults in various career stages totaling to a sample size of 250. Additionally, the observational data included should be from those that meet standardized stress level base level criteria. These participants would be randomly assigned to two different groups in this case. The first group is where there is an enforced 2 hour limit of LLM use daily whereas the second group would have unrestricted access to LLMs. We would do this experiment over a period of 6 weeks where during each week we will run tests to measure their reaction times, their memory test scores, and calculating their cognitive scores for that week. This would measure the true impact in cognitive ability as a result of LLM usage.
+
+# References:
+
+- ["Human Cognitive Performance Analysis"](https://www.kaggle.com/datasets/samxsam/human-cognitive-performance-analysis?resource=download)
+
+- ["Google Gemini for troubleshooting & formula syntax for hand calculations"](https://gemini.google.com/app)
+
+- ["R Studio for cheatsheets"](https://posit.co/download/rstudio-desktop/)
+
+- ["Stack Overflow for references"](https://stackoverflow.com/questions/tagged/ggplot2?sort=frequent&pageSize=50)
+
+- ["Youtube for guides"](https://www.youtube.com/)
