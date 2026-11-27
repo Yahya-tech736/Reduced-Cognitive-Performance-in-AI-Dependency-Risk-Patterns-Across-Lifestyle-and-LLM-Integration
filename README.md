@@ -1,0 +1,2 @@
+# Reduced-Cognitive-Performance-in-AI-Dependency-Risk-Patterns-Across-Lifestyle-and-LLM-Integration
+Using an 80,000-entry metrics dataset and LLM dialogue logs, this study shows high stress and screen time compound cognitive decline ($\beta=-0.0123$). Random Forest models detect AI dependency risks (0.9244 ROC-AUC), led by turn latency and history depth. Findings inform a Kantian ethical framework of agency-preserving AI guardrails.
